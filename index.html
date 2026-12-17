@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mouse Brain 3D Cell Density Atlas</title>
+<style>
+  :root {
+    --bg: #050811;
+    --bg-rad: radial-gradient(circle at 55% 45%, #101a2e 0%, #060912 65%, #03050a 100%);
+    --panel: rgba(13, 18, 31, 0.96);
+    --panel-solid: #0f1523;
+    --panel-2: #172136;
+    --border: rgba(116, 146, 196, 0.20);
+    --border-hi: rgba(77, 208, 225, 0.55);
+    --text: #eaf0fa;
+    --muted: #8b98b2;
+    --accent: #4dd0e1;
+    --accent-2: #7c9eff;
+    --gold: #ffcc4d;
+    --shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    --sb-w: clamp(265px, 23vw, 340px);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; user-select: none;
+  }
+
+  /* Responsive App Shell */
+  #app {
+    display: flex; width: 100vw; height: 100vh; overflow: hidden; position: relative;
+  }
+
+  /* Sidebar */
+  #sidebar {
+    width: var(--sb-w); flex-shrink: 0; height: 100%;
+    background: var(--panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; z-index: 40;
+    transition: margin-left .22s cubic-bezier(.4,0,.2,1), transform .22s cubic-bezier(.4,0,.2,1);
+    box-shadow: 6px 0 28px rgba(0,0,0,.45);
+  }
+  body.sb-collapsed #sidebar { margin-left: calc(-1 * var(--sb-w)); }
+
+  .sb-header {
+    padding: 11px 13px 9px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, rgba(28, 38, 60, 0.72) 0%, rgba(14, 19, 31, 0.45) 100%);
+  }
+  .brand { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .brand-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
+  .brand-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 10px var(--accent), 0 0 4px #fff; flex-shrink: 0;
+  }
+  .brand-sub { font-size: 10.5px; color: var(--muted); }
+  .stat-pill {
+    font-size: 10.5px; font-weight: 700; color: var(--accent);
+    background: rgba(77, 208, 225, 0.12); border: 1px solid rgba(77, 208, 225, 0.30);
+    padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+  }
+
+  .tabs { display: flex; gap: 4px; margin-top: 7px; }
+  .tab-btn {
+    flex: 1; background: rgba(255,255,255,.04); border: 1px solid var(--border);
+    color: var(--muted); border-radius: 7px; padding: 6px 6px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all .15s; white-space: nowrap;
+  }
+  .tab-btn.active { color: #041018; background: var(--accent); border-color: var(--accent); }
+
+  .sb-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 14px; }
+  .sb-body::-webkit-scrollbar { width: 6px; }
+  .sb-body::-webkit-scrollbar-thumb { background: rgba(139,152,178,.28); border-radius: 3px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  /* Selected Region Card */
+  #sel-card {
+    background: linear-gradient(135deg, rgba(25, 36, 58, 0.92), rgba(16, 24, 40, 0.92));
+    border: 1px solid var(--border-hi); border-radius: 10px; padding: 9px 10px;
+    margin-bottom: 10px; display: none;
+  }
+  #sel-card.show { display: block; }
+  .sel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .sel-name { font-size: 12.5px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+  .sel-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .sel-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 11px; }
+  .sel-stat { background: rgba(8, 12, 22, 0.6); padding: 4px 7px; border-radius: 6px; }
+  .sel-stat span { display: block; font-size: 9.5px; color: var(--muted); }
+  .sel-stat b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* Tree & Search */
+  .search-inp {
+    width: 100%; background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 7px; padding: 6px 9px; font-size: 12px; outline: none; margin-bottom: 8px;
+  }
+  .search-inp:focus { border-color: var(--border-hi); }
+
+  .tree-node { user-select: none; }
+  .tree-row {
+    display: flex; align-items: center; gap: 5px; padding: 4px 6px; border-radius: 6px;
+    cursor: pointer; font-size: 11.5px; transition: background .12s;
+  }
+  .tree-row:hover { background: rgba(255,255,255,.06); }
+  .tree-row.active { background: rgba(77, 208, 225, 0.16); border: 1px solid rgba(77, 208, 225, 0.4); }
+  .tree-tw { width: 14px; text-align: center; color: var(--muted); font-size: 10px; flex-shrink: 0; }
+  .tree-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+  .tree-lbl { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tree-cnt { font-size: 10.5px; color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .tree-kids { padding-left: 13px; border-left: 1px dashed rgba(139,152,178,.18); margin-left: 6px; }
+
+  /* KPI & Controls */
+  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .kpi-card { background: rgba(23, 32, 51, 0.7); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+  .kpi-lbl { font-size: 9.5px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); }
+  .kpi-val { font-size: 14px; font-weight: 700; margin-top: 1px; }
+  .kpi-sub { font-size: 9.5px; color: var(--accent); }
+
+  .ctrl-sec {
+    background: rgba(18, 26, 43, 0.72); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 10px; margin-bottom: 9px;
+  }
+  .ctrl-sec-title {
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px;
+    color: var(--accent); margin-bottom: 7px;
+  }
+  .ctrl-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 5px; font-size: 11.5px;
+  }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-val { font-size: 11px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .ctrl-slider { width: 100%; accent-color: var(--accent); margin: 2px 0 7px; cursor: pointer; }
+  select {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 4px 7px; font-size: 11.5px; outline: none; max-width: 100%;
+  }
+  select:focus { border-color: var(--border-hi); }
+
+  .chart-box { background: rgba(10, 15, 26, 0.75); border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 6px; }
+  .chart-title { font-size: 10.5px; color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  canvas.mini-chart { width: 100%; height: 76px; display: block; cursor: pointer; }
+
+  .sec-list { display: flex; flex-direction: column; gap: 5px; }
+  .sec-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; border-radius: 8px; cursor: pointer;
+    background: rgba(23, 32, 51, 0.55); border: 1px solid transparent; transition: all .14s;
+  }
+  .sec-item:hover { background: rgba(34, 48, 76, 0.85); border-color: var(--border); }
+  .sec-item.active { background: rgba(77, 208, 225, 0.14); border-color: var(--accent); }
+  .sec-name { font-weight: 700; font-size: 12px; }
+  .sec-meta { font-size: 10px; color: var(--muted); }
+  .sec-dens { font-size: 11px; font-weight: 700; color: var(--gold); text-align: right; white-space: nowrap; }
+
+  /* Main Area (Flex Column -> Top Bar + Workspace + Bottom Bar) */
+  #main-area {
+    flex: 1; min-width: 0; height: 100%;
+    display: flex; flex-direction: column; background: var(--bg-rad); overflow: hidden;
+  }
+
+  #top-bar {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; flex-wrap: wrap; padding: 8px 12px;
+    background: rgba(10, 15, 27, 0.88); border-bottom: 1px solid var(--border); z-index: 20;
+  }
+  .bar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .tool-btn {
+    background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 7px; padding: 5px 9px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all .14s; white-space: nowrap;
+  }
+  .tool-btn:hover { border-color: var(--border-hi); color: var(--accent); }
+  .tool-btn.active { background: rgba(77, 208, 225, 0.18); border-color: var(--accent); color: var(--accent); }
+  #qc-badge { font-size: 11px; color: var(--muted); }
+  #qc-badge b { color: var(--text); }
+
+  /* Middle Workspace (Side-by-side 3D + 2D Viewer on desktop, stacked on <= 1024px) */
+  #workspace {
+    flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 34vw);
+    overflow: hidden;
+  }
+  #workspace.no-2d { grid-template-columns: minmax(0, 1fr); }
+  #workspace.wide-2d { grid-template-columns: minmax(0, 1fr) minmax(420px, 48vw); }
+
+  #vp-wrap { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  #vp-wrap canvas { display: block; width: 100%; height: 100%; }
+
+  #colorbar-card {
+    position: absolute; top: 10px; right: 10px; z-index: 15;
+    background: rgba(13, 18, 31, 0.88); backdrop-filter: blur(8px);
+    border: 1px solid var(--border); border-radius: 9px;
+    padding: 7px 10px; width: min(200px, 46vw); pointer-events: none;
+  }
+  .cb-title { font-size: 10px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+  .cb-bar { height: 8px; border-radius: 4px; width: 100%; border: 1px solid rgba(255,255,255,0.14); }
+  .cb-labels { display: flex; justify-content: space-between; font-size: 9.5px; color: var(--text); margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+  #hover-hint {
+    position: absolute; left: 10px; bottom: 10px; z-index: 15;
+    background: rgba(13, 18, 31, 0.82); border: 1px solid var(--border);
+    border-radius: 7px; padding: 4px 9px; font-size: 10.5px; color: var(--muted); pointer-events: none;
+  }
+
+  /* Docked Responsive 2D Viewer (Never covers 3D or Bottom Bar!) */
+  #inspector-2d {
+    background: var(--panel); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  }
+  #workspace.no-2d #inspector-2d { display: none; }
+
+  .ins-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 7px 10px; background: rgba(23, 32, 51, 0.92); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .ins-title { font-size: 11.5px; font-weight: 700; color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ins-controls {
+    display: flex; gap: 6px; align-items: center; padding: 6px 10px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .ins-view {
+    flex: 1; min-height: 0; background: #04070f; padding: 8px; overflow: auto;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ins-grid {
+    width: 100%; height: 100%; display: grid; gap: 8px;
+    align-items: center; justify-items: center;
+  }
+  .ins-grid.cols-1 { grid-template-columns: minmax(0, 1fr); }
+  .ins-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ins-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .ins-card {
+    width: 100%; height: 100%; min-width: 0; min-height: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  }
+  .ins-lbl { font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .4px; }
+  .ins-stage {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    max-width: 100%; max-height: calc(100% - 18px);
+  }
+  .ins-card img, .ins-card canvas:not(.hover-2d) {
+    max-width: 100%; max-height: 100%; width: auto; height: auto;
+    display: block; object-fit: contain; border-radius: 6px; border: 1px solid var(--border);
+    background: #02040a;
+  }
+  .ins-card > img { max-height: calc(100% - 18px); }
+  canvas.hover-2d {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; border-radius: 6px;
+  }
+  .ins-foot {
+    padding: 6px 10px; font-size: 10.5px; color: var(--muted); flex-shrink: 0;
+    display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    background: rgba(14, 19, 31, 0.9); border-top: 1px solid var(--border);
+  }
+
+  /* Bottom Slice Bar */
+  #bottom-bar {
+    flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    gap: 10px; flex-wrap: wrap; padding: 7px 12px;
+    background: rgba(10, 15, 27, 0.92); border-top: 1px solid var(--border); z-index: 20;
+  }
+  .chk { display: flex; align-items: center; gap: 5px; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+  .ctrl-grp { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .icon-sq {
+    width: 25px; height: 25px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--panel-2); color: var(--text); cursor: pointer; font-size: 11px; flex-shrink: 0;
+  }
+  .icon-sq:hover { border-color: var(--accent); color: var(--accent); }
+  #slice-slider { width: clamp(100px, 15vw, 190px); accent-color: var(--accent); cursor: pointer; }
+  .val-badge {
+    font-size: 11px; font-weight: 600; color: var(--accent);
+    background: rgba(77, 208, 225, 0.11); padding: 3px 7px; border-radius: 6px;
+    min-width: 68px; text-align: center; font-variant-numeric: tabular-nums;
+  }
+
+  /* Floating Region Hover Tooltip */
+  #tooltip {
+    position: fixed; pointer-events: none; z-index: 100; display: none;
+    background: rgba(10, 15, 27, 0.95); backdrop-filter: blur(10px);
+    border: 1px solid var(--border-hi); border-radius: 9px;
+    padding: 8px 11px; min-width: 215px; max-width: 300px; box-shadow: var(--shadow);
+  }
+  .tt-head { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 12.5px; margin-bottom: 5px; }
+  .tt-swatch { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+  .tt-acr { font-size: 10.5px; color: var(--accent); font-weight: 700; }
+  .tt-grid { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 11px; }
+  .tt-k { color: var(--muted); }
+  .tt-v { text-align: right; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* Loader */
+  #loader {
+    position: fixed; inset: 0; background: #050811; z-index: 200;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  }
+  .spinner {
+    width: 36px; height: 36px; border-radius: 50%;
+    border: 3px solid rgba(77, 208, 225, 0.2); border-top-color: var(--accent);
+    animation: spin .85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Responsive Breakpoints */
+  @media (max-width: 1080px) {
+    #workspace {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(210px, 1fr) minmax(190px, 44%);
+    }
+    #workspace.wide-2d {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: minmax(160px, 42%) minmax(220px, 1fr);
+    }
+    #workspace.no-2d { grid-template-rows: minmax(0, 1fr); }
+    #inspector-2d { border-left: none; border-top: 1px solid var(--border); }
+    .ins-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    :root { --sb-w: min(320px, 85vw); }
+    #sidebar { position: fixed; left: 0; top: 0; bottom: 0; }
+    body.sb-collapsed #sidebar { margin-left: 0; transform: translateX(-105%); }
+    #qc-badge { display: none; }
+  }
+  @media (max-width: 600px) {
+    .ins-grid.cols-2, .ins-grid.cols-3 { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div id="loader">
+  <div class="spinner" id="load-spin"></div>
+  <div style="font-weight:700;font-size:15px;">Mouse Brain 3D Cell Density Atlas</div>
+  <div id="load-msg" style="color:var(--muted);font-size:12px;">Loading 3D meshes, Allen region map, density & cell coordinates…</div>
+  <div id="connect-box" style="display:none;max-width:460px;width:92%;margin-top:8px;background:var(--panel);border:1px solid var(--border-hi);border-radius:12px;padding:16px;box-shadow:var(--shadow);text-align:left;">
+    <div style="font-weight:700;font-size:13px;color:var(--accent);margin-bottom:6px;">Connect Brain Data Source (No Data Stored on GitHub)</div>
+    <div style="font-size:11.5px;color:var(--muted);margin-bottom:12px;line-height:1.5;">
+      This GitHub page hosts only the interactive 3D/2D viewer. Choose your local atlas folder on this PC, or enter your live data server / HTTPS tunnel URL:
+    </div>
+    <label style="display:block;width:100%;text-align:center;padding:9px 12px;border-radius:8px;background:var(--accent);color:#041018;font-weight:700;font-size:12.5px;cursor:pointer;margin-bottom:10px;">
+      Select Local Atlas Folder (reg2d_cell_atlas)
+      <input id="pick-folder" type="file" webkitdirectory directory multiple style="display:none;">
+    </label>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <input id="remote-url-inp" type="text" placeholder="https://xxxx.trycloudflare.com  or  http://127.0.0.1:8766" style="flex:1;background:var(--panel-2);color:var(--text);border:1px solid var(--border);border-radius:7px;padding:7px 9px;font-size:12px;outline:none;">
+      <button id="btn-connect-url" class="tool-btn" style="padding:7px 12px;">Connect</button>
+    </div>
+    <div id="connect-err" style="font-size:11px;color:#ff8a80;margin-top:7px;"></div>
+  </div>
+</div>
+
+<div id="app">
+  <aside id="sidebar">
+    <div class="sb-header">
+      <div class="brand">
+        <div>
+          <div class="brand-title"><span class="brand-dot"></span>Mouse Brain Cell Atlas</div>
+          <div class="brand-sub">Allen CCF Regions · BG-Removed Nissl</div>
+        </div>
+        <span class="stat-pill" id="total-pill">– cells</span>
+      </div>
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-regions">Regions</button>
+        <button class="tab-btn" data-tab="tab-controls">3D Controls</button>
+        <button class="tab-btn" data-tab="tab-sections">Sections</button>
+      </div>
+    </div>
+
+    <div class="sb-body">
+      <!-- Regions Hierarchy Tab -->
+      <div id="tab-regions" class="tab-pane active">
+        <div id="sel-card">
+          <div class="sel-top">
+            <div class="sel-name">
+              <span class="sel-swatch" id="sel-swatch"></span>
+              <span id="sel-title">Region</span>
+            </div>
+            <button class="tool-btn" id="btn-clear-reg" style="padding:3px 7px;font-size:10.5px;">All Regions</button>
+          </div>
+          <div class="sel-stats">
+            <div class="sel-stat"><span>Cell Count</span><b id="sel-cnt">–</b></div>
+            <div class="sel-stat"><span>Density (/mm³)</span><b id="sel-dens">–</b></div>
+            <div class="sel-stat"><span>Volume (mm³)</span><b id="sel-vol">–</b></div>
+            <div class="sel-stat"><span>Mean Diam (µm)</span><b id="sel-diam">–</b></div>
+          </div>
+          <div style="margin-top:8px;padding-top:7px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+            <span style="font-size:10.5px;color:var(--muted);font-weight:600;">3D Color</span>
+            <div id="sel-swatches" style="display:flex;align-items:center;gap:4px;">
+              <button class="icon-sq sel-dot" data-col="#ff2e93" title="Magenta" style="width:18px;height:18px;background:#ff2e93;border-radius:50%;"></button>
+              <button class="icon-sq sel-dot" data-col="#ffd426" title="Gold" style="width:18px;height:18px;background:#ffd426;border-radius:50%;"></button>
+              <button class="icon-sq sel-dot" data-col="#00f0ff" title="Electric Cyan" style="width:18px;height:18px;background:#00f0ff;border-radius:50%;"></button>
+              <button class="icon-sq sel-dot" data-col="#ff5252" title="Coral Red" style="width:18px;height:18px;background:#ff5252;border-radius:50%;"></button>
+              <button class="icon-sq sel-dot" data-col="#4dff88" title="Neon Mint" style="width:18px;height:18px;background:#4dff88;border-radius:50%;"></button>
+              <button class="tool-btn" id="btn-col-allen" style="padding:2px 6px;font-size:10px;">Allen</button>
+              <input id="sel-color-pick" type="color" value="#ff2e93" title="Custom highlight color" style="width:22px;height:20px;padding:0;border:none;background:none;cursor:pointer;">
+            </div>
+          </div>
+          <label class="chk" style="margin-top:6px;font-size:11px;color:var(--muted);">
+            <input type="checkbox" id="chk-sel-tint" checked> Highlight selected cells & 3D volume in this color
+          </label>
+        </div>
+        <input type="text" id="reg-search" class="search-inp" placeholder="Search brain region (e.g. cortex, CA1, MOp)...">
+        <div id="reg-tree"></div>
+      </div>
+
+      <!-- 3D Controls Tab -->
+      <div id="tab-controls" class="tab-pane">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-lbl">Kept In Tissue</div>
+            <div class="kpi-val" id="kpi-kept">–</div>
+            <div class="kpi-sub" id="kpi-removed">– outside</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Mean 3D Density</div>
+            <div class="kpi-val" id="kpi-dens">–</div>
+            <div class="kpi-sub" id="kpi-maxdens">99.5p – /mm³</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Mean Diameter</div>
+            <div class="kpi-val" id="kpi-diam">–</div>
+            <div class="kpi-sub" id="kpi-secs">– sections</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-lbl">Allen Regions</div>
+            <div class="kpi-val" id="kpi-regs">–</div>
+            <div class="kpi-sub" id="kpi-mapped">– mapped</div>
+          </div>
+        </div>
+
+        <div class="ctrl-sec">
+          <div class="ctrl-sec-title">3D Brain & Region Meshes</div>
+          <div class="ctrl-row">
+            <label><input type="checkbox" id="chk-shell" checked> Outer brain shell</label>
+            <select id="shell-style">
+              <option value="glass" selected>Translucent Glass</option>
+              <option value="solid">Matte Solid</option>
+            </select>
+          </div>
+          <div class="ctrl-row"><span>Shell opacity</span><span class="ctrl-val" id="val-shell-op">0.14</span></div>
+          <input class="ctrl-slider" id="shell-op" type="range" min="0.03" max="0.95" step="0.02" value="0.14">
+          <div class="ctrl-row">
+            <label><input type="checkbox" id="chk-majors"> Major region 3D meshes</label>
+          </div>
+          <div class="ctrl-row"><span>Region mesh opacity</span><span class="ctrl-val" id="val-reg-op">0.16</span></div>
+          <input class="ctrl-slider" id="reg-op" type="range" min="0.03" max="0.65" step="0.01" value="0.16">
+        </div>
+
+        <div class="ctrl-sec">
+          <div class="ctrl-sec-title">Registered 3D Cells</div>
+          <div class="ctrl-row">
+            <label><input type="checkbox" id="chk-cells" checked> Show 3D cell cloud</label>
+          </div>
+          <div class="ctrl-row">
+            <label><input type="checkbox" id="chk-gaps" checked> Interpolate Z-gaps (smooth 3D)</label>
+          </div>
+          <div class="ctrl-row">
+            <span>Color by</span>
+            <select id="cell-color-mode">
+              <option value="0" selected>3D Cell Density (cells/mm³)</option>
+              <option value="1">Allen Brain Regions</option>
+              <option value="2">Cell Diameter (µm)</option>
+              <option value="3">Section (AP Position)</option>
+              <option value="4">Luminous Gold</option>
+            </select>
+          </div>
+          <div class="ctrl-row">
+            <span>Particle style</span>
+            <select id="cell-style">
+              <option value="0">3D Shaded Spheres</option>
+              <option value="1" selected>Luminous Glow</option>
+              <option value="2">Crisp Circles</option>
+            </select>
+          </div>
+          <div class="ctrl-row"><span>Cell size</span><span class="ctrl-val" id="val-cell-sz">1.6×</span></div>
+          <input class="ctrl-slider" id="cell-size" type="range" min="0.4" max="5.0" step="0.1" value="1.6">
+          <div class="ctrl-row"><span>Displayed cells</span><span class="ctrl-val" id="val-cell-pct">100%</span></div>
+          <input class="ctrl-slider" id="cell-pct" type="range" min="5" max="100" step="5" value="100">
+        </div>
+
+        <div class="ctrl-sec">
+          <div class="ctrl-sec-title">3D Volumetric Density & Tissue</div>
+          <div class="ctrl-row">
+            <label><input type="checkbox" id="chk-vol3d"> Show 3D raymarched volume</label>
+          </div>
+          <div class="ctrl-row">
+            <span>Volume mode</span>
+            <select id="vol-mode">
+              <option value="0" selected>Cell Density Heatmap</option>
+              <option value="1">Nissl + Density Blend</option>
+              <option value="2">Nissl Histology</option>
+            </select>
+          </div>
+          <div class="ctrl-row"><span>Volume intensity</span><span class="ctrl-val" id="val-vol-op">1.9</span></div>
+          <input class="ctrl-slider" id="vol-op" type="range" min="0.3" max="4.0" step="0.1" value="1.9">
+          <div class="ctrl-row"><span>Threshold cutoff</span><span class="ctrl-val" id="val-vol-th">0.12</span></div>
+          <input class="ctrl-slider" id="vol-th" type="range" min="0.02" max="0.65" step="0.01" value="0.12">
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-title"><span>AP Section Density Profile (click to jump)</span></div>
+          <canvas id="chart-ap" class="mini-chart" width="300" height="76"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-title"><span>Cell Diameter Distribution (µm)</span></div>
+          <canvas id="chart-diam" class="mini-chart" width="300" height="76"></canvas>
+        </div>
+      </div>
+
+      <!-- Sections Tab -->
+      <div id="tab-sections" class="tab-pane">
+        <input type="text" id="sec-search" class="search-inp" placeholder="Filter section (e.g. 103, 367)...">
+        <div id="sec-list" class="sec-list"></div>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main-area">
+    <header id="top-bar">
+      <div class="bar-group">
+        <button class="tool-btn" id="btn-sidebar" title="Toggle sidebar">☰ Sidebar</button>
+        <div id="qc-badge"></div>
+      </div>
+      <div class="bar-group">
+        <button class="tool-btn active" id="btn-2d">2D Viewer</button>
+        <button class="tool-btn" id="btn-coronal">Coronal</button>
+        <button class="tool-btn" id="btn-sagittal">Sagittal</button>
+        <button class="tool-btn" id="btn-horiz">Horizontal</button>
+        <button class="tool-btn" id="btn-reset">Reset 3D</button>
+        <button class="tool-btn" id="btn-rot">Auto-Rotate</button>
+        <button class="tool-btn" id="btn-shot">Screenshot</button>
+      </div>
+    </header>
+
+    <section id="workspace">
+      <div id="vp-wrap">
+        <div id="colorbar-card">
+          <div class="cb-title" id="cb-title">3D Cell Density (cells/mm³)</div>
+          <div class="cb-bar" id="cb-bar"></div>
+          <div class="cb-labels"><span id="cb-min">0</span><span id="cb-mid">–</span><span id="cb-max">–</span></div>
+        </div>
+        <div id="hover-hint">Hover over slice or brain to inspect region cell count · Click to isolate</div>
+      </div>
+
+      <aside id="inspector-2d">
+        <div class="ins-head">
+          <span class="ins-title" id="ins-title">Section SE-0367</span>
+          <div style="display:flex;gap:4px;">
+            <button class="icon-sq" id="btn-prev-sec" title="Previous section">‹</button>
+            <button class="icon-sq" id="btn-next-sec" title="Next section">›</button>
+            <button class="icon-sq" id="btn-expand-2d" title="Widen / Narrow">⤢</button>
+            <button class="icon-sq" id="btn-close-2d" title="Close 2D panel">✕</button>
+          </div>
+        </div>
+        <div class="ins-controls">
+          <select id="ins-mode" style="flex:1;">
+            <option value="3way" selected>3-Way (Original Raw · Registered · Points)</option>
+            <option value="overlay">Registered + Points Overlay</option>
+            <option value="raw">Original Raw Image</option>
+            <option value="registered">BG-Removed Registered PNG</option>
+            <option value="heatmap">2D Density Heatmap (cells/mm³)</option>
+            <option value="allen">Allen Brain Regions</option>
+            <option value="side">Side-by-Side (Raw + Points Overlay)</option>
+          </select>
+        </div>
+        <div class="ins-view">
+          <div class="ins-grid cols-3" id="ins-grid">
+            <div class="ins-card" id="card-1">
+              <span class="ins-lbl" id="lbl-1">Original Raw</span>
+              <img id="img-1" alt="Raw">
+            </div>
+            <div class="ins-card" id="card-2">
+              <span class="ins-lbl" id="lbl-2">Registered PNG</span>
+              <div class="ins-stage">
+                <img id="img-2" alt="Registered">
+                <canvas id="hov-2d-reg" class="hover-2d"></canvas>
+              </div>
+            </div>
+            <div class="ins-card" id="card-3">
+              <span class="ins-lbl" id="lbl-3">Points Overlay</span>
+              <div class="ins-stage">
+                <img id="img-3" alt="Overlay">
+                <canvas id="cnv-2d" style="display:none;"></canvas>
+                <canvas id="hov-2d-ov" class="hover-2d"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="ins-foot">
+          <span id="ins-stat-l">–</span>
+          <span id="ins-stat-r">–</span>
+        </div>
+      </aside>
+    </section>
+
+    <footer id="bottom-bar">
+      <label class="chk"><input type="checkbox" id="chk-slice" checked> Slice</label>
+      <div class="ctrl-grp">
+        <select id="slice-plane">
+          <option value="coronal" selected>Coronal (AP)</option>
+          <option value="sagittal">Sagittal (ML)</option>
+          <option value="horizontal">Horizontal (DV)</option>
+        </select>
+        <button class="icon-sq" id="btn-play" title="Animate slice sweep">▶</button>
+        <input id="slice-slider" type="range" min="0" max="220" value="110">
+        <span class="val-badge" id="slice-pos">0.00 mm</span>
+      </div>
+      <select id="slice-overlay">
+        <option value="allen_blend" selected>Allen + Density</option>
+        <option value="allen">Allen Regions</option>
+        <option value="blend">Nissl + Density</option>
+        <option value="density">Density Heatmap</option>
+        <option value="nissl">Nissl Histology</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="chk-clip"> Clip 3D</label>
+      <label class="chk"><input type="checkbox" id="chk-slab"> Cell slab</label>
+    </footer>
+  </main>
+</div>
+
+<div id="tooltip"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const params = new URLSearchParams(location.search);
+let dataBase = (params.get('data') || '').replace(/\/+$/, '');
+let localFilesMap = null;
+const blobUrlCache = new Map();
+
+function resolveAssetUrl(relPath) {
+  if (localFilesMap) {
+    const f = localFilesMap.get(relPath);
+    if (!f) return '';
+    if (!blobUrlCache.has(relPath)) blobUrlCache.set(relPath, URL.createObjectURL(f));
+    return blobUrlCache.get(relPath);
+  }
+  return dataBase ? `${dataBase}/${relPath}` : relPath;
+}
+
+const maybeInflate = async (buf, gzipped) => {
+  if (gzipped && typeof DecompressionStream !== 'undefined') {
+    const u8 = new Uint8Array(buf);
+    if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
+      const ds = new DecompressionStream('gzip');
+      return await new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
+    }
+  }
+  return buf;
+};
+
+const fetchBuf = async (f, gzipped = false) => {
+  if (localFilesMap) {
+    const target = gzipped && localFilesMap.has(f + '.gz') ? f + '.gz' : f;
+    const file = localFilesMap.get(target);
+    if (!file) throw new Error(`Missing local file: ${target}`);
+    return await maybeInflate(await file.arrayBuffer(), target.endsWith('.gz'));
+  }
+  const url = resolveAssetUrl(gzipped ? f + '.gz' : f);
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`HTTP ${r.status} fetching ${url}`);
+  return await maybeInflate(await r.arrayBuffer(), gzipped);
+};
+const getBin = async (f, T, gzipped = false) => new T(await fetchBuf(f, gzipped));
+const fmt = n => n == null ? '–' : Math.round(n).toLocaleString();
+const fmtShort = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : (n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n));
+const hexToRgb = h => {
+  const v = parseInt(h || '88aacc', 16);
+  return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+};
+
+function turboRgb(t) {
+  t = Math.max(0, Math.min(1, t));
+  const stops = [
+    [0.00, [48, 18, 59]], [0.20, [40, 120, 235]], [0.42, [28, 215, 195]],
+    [0.64, [160, 240, 60]], [0.82, [252, 165, 25]], [1.00, [195, 30, 22]]
+  ];
+  for (let i = 0; i < stops.length - 1; i++) {
+    const [t0, c0] = stops[i], [t1, c1] = stops[i + 1];
+    if (t <= t1) {
+      const u = (t - t0) / (t1 - t0);
+      return [
+        Math.round(c0[0] + (c1[0] - c0[0]) * u),
+        Math.round(c0[1] + (c1[1] - c0[1]) * u),
+        Math.round(c0[2] + (c1[2] - c0[2]) * u)
+      ];
+    }
+  }
+  return [195, 30, 22];
+}
+
+// ---------- 1. Load Atlas Data (Local, ?data= URL, or Interactive Connector) ----------
+async function acquireMeta() {
+  try {
+    const r = await fetch(resolveAssetUrl('meta.json'));
+    if (r.ok) return await r.json();
+  } catch (e) {}
+
+  // No data bundled alongside index.html (e.g., UI-only GitHub Pages) -> show connector
+  document.getElementById('load-spin').style.display = 'none';
+  document.getElementById('load-msg').textContent = 'UI Ready — connect your local folder or data server';
+  const box = document.getElementById('connect-box');
+  box.style.display = 'block';
+  const errEl = document.getElementById('connect-err');
+  const inp = document.getElementById('remote-url-inp');
+  inp.value = dataBase || 'http://127.0.0.1:8766';
+
+  return await new Promise(resolve => {
+    document.getElementById('pick-folder').onchange = async e => {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      const map = new Map();
+      let metaFile = null;
+      for (const f of files) {
+        const parts = (f.webkitRelativePath || f.name).split('/');
+        const rel = parts.length > 1 ? parts.slice(1).join('/') : parts[0];
+        map.set(rel, f);
+        if (rel === 'meta.json') metaFile = f;
+      }
+      if (!metaFile) {
+        errEl.textContent = 'meta.json not found inside selected folder. Pick reg2d_cell_atlas or reg2d_cell_atlas_deploy.';
+        return;
+      }
+      localFilesMap = map;
+      box.style.display = 'none';
+      document.getElementById('load-spin').style.display = 'block';
+      document.getElementById('load-msg').textContent = 'Reading local folder into 3D viewer…';
+      resolve(JSON.parse(await metaFile.text()));
+    };
+
+    document.getElementById('btn-connect-url').onclick = async () => {
+      errEl.textContent = '';
+      const rawUrl = inp.value.trim().replace(/\/+$/, '');
+      if (!rawUrl) { errEl.textContent = 'Please enter a URL.'; return; }
+      try {
+        const r = await fetch(`${rawUrl}/meta.json`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const m = await r.json();
+        dataBase = rawUrl;
+        box.style.display = 'none';
+        document.getElementById('load-spin').style.display = 'block';
+        document.getElementById('load-msg').textContent = `Streaming 3D atlas from ${rawUrl}…`;
+        resolve(m);
+      } catch (err) {
+        errEl.textContent = `Could not reach ${rawUrl}/meta.json (${err.message}). On remote HTTPS pages, use an https:// tunnel URL or select your local folder.`;
+      }
+    };
+  });
+}
+
+try {
+const loadMsgEl = document.getElementById('load-msg');
+const meta = await acquireMeta();
+const hasRaw = meta.has_raw !== false;
+const hasSecImgs = meta.has_section_images !== false;
+const insModeEl = document.getElementById('ins-mode');
+if (!hasRaw || !hasSecImgs) {
+  for (const opt of Array.from(insModeEl.options)) {
+    if (!hasRaw && (opt.value === '3way' || opt.value === 'raw' || opt.value === 'side')) opt.remove();
+    else if (!hasSecImgs && (opt.value === 'registered' || opt.value === 'overlay')) opt.remove();
+  }
+  if (!insModeEl.value || !Array.from(insModeEl.options).some(o => o.value === insModeEl.value)) {
+    insModeEl.value = hasSecImgs ? 'overlay' : 'allen';
+  }
+}
+const [nz, ny, nx] = meta.shape;
+const zScale = meta.z_scale || 1.5;
+const wzLen = nz * zScale;
+
+document.getElementById('total-pill').textContent = `${meta.total_kept.toLocaleString()} cells`;
+document.getElementById('kpi-kept').textContent = meta.total_kept.toLocaleString();
+document.getElementById('kpi-removed').textContent = `${meta.removed_outside.toLocaleString()} outside`;
+document.getElementById('kpi-dens').textContent = fmt(meta.density_mean);
+document.getElementById('kpi-maxdens').textContent = `99.5p: ${fmt(meta.density_p99)} /mm³`;
+document.getElementById('kpi-diam').textContent = `${meta.mean_diam_um} µm`;
+document.getElementById('kpi-secs').textContent = `${meta.sections.length} sections`;
+document.getElementById('kpi-regs').textContent = Object.keys(meta.regions || {}).length.toLocaleString();
+document.getElementById('kpi-mapped').textContent = `${(meta.mapped_cells || 0).toLocaleString()} in CCF`;
+document.getElementById('qc-badge').innerHTML =
+  `Kept <b>${meta.total_kept.toLocaleString()}</b> · CCF Mapped <b>${(meta.mapped_cells || 0).toLocaleString()}</b> · <b>${meta.sections.length}</b> sections`;
+
+const gz = Boolean(meta.gzipped);
+const imgExt = meta.img_ext || 'png';
+let loadedBins = 0;
+const trackBin = async (p, label) => {
+  const res = await p;
+  loadedBins++;
+  loadMsgEl.textContent = `Downloading & unpacking 3D atlas (${loadedBins}/10): ${label}…`;
+  return res;
+};
+loadMsgEl.textContent = 'Downloading 3D atlas files (0/10)…';
+const [tis, dens, lab, cp, cd, cDens, cSec, cReg, meshBuf, majorBuf] = await Promise.all([
+  trackBin(getBin('tissue.u8', Uint8Array, gz), 'tissue'),
+  trackBin(getBin('density.u8', Uint8Array, gz), 'density'),
+  trackBin(getBin('labels.u16', Uint16Array, gz), 'labels'),
+  trackBin(getBin('cells.f32', Float32Array, gz), 'cells'),
+  trackBin(getBin('cell_d.u8', Uint8Array, gz), 'cell diameters'),
+  trackBin(getBin('cell_dens.u8', Uint8Array, gz), 'cell density'),
+  trackBin(getBin('cell_sec.u16', Uint16Array, gz), 'cell sections'),
+  trackBin(getBin('cell_reg.u16', Uint16Array, gz), 'cell regions'),
+  trackBin(fetchBuf('brain_mesh.bin', gz), 'brain shell'),
+  trackBin(fetchBuf('major_meshes.bin', gz), 'region meshes')
+]);
+loadMsgEl.textContent = 'Building 3D brain meshes, Allen regions & cell cloud…';
+await new Promise(r => requestAnimationFrame(r));
+
+// ---------- 2. Ontology Maps ----------
+const idToIdx = new Map();
+const idxToId = new Map();
+(meta.ids || []).forEach((id, i) => {
+  idToIdx.set(id, i + 1);
+  idxToId.set(i + 1, id);
+});
+const descendantsIdxMap = new Map();
+function indexTree(node) {
+  const s = new Set();
+  const idx = idToIdx.get(node.id);
+  if (idx) s.add(idx);
+  for (const ch of (node.children || [])) {
+    for (const d of indexTree(ch)) s.add(d);
+  }
+  descendantsIdxMap.set(node.id, s);
+  return s;
+}
+(meta.tree || []).forEach(indexTree);
+
+// ---------- 3. Three.js Setup ----------
+const vpWrap = document.getElementById('vp-wrap');
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+vpWrap.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(38, 1, 1, 4000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.autoRotateSpeed = 0.85;
+
+scene.add(new THREE.AmbientLight(0xdce8ff, 0.65));
+const keyLight = new THREE.DirectionalLight(0xffffff, 1.4); keyLight.position.set(240, 360, 260); scene.add(keyLight);
+const rimLight = new THREE.DirectionalLight(0x63d2ff, 0.9); rimLight.position.set(-280, 140, -250); scene.add(rimLight);
+const fillLight = new THREE.DirectionalLight(0x7c8cb8, 0.5); fillLight.position.set(0, -260, 150); scene.add(fillLight);
+
+const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+
+function parseMeshGeometry(rawPos, rawNorm, rawIdx) {
+  const nv = rawPos.length / 3, nf = rawIdx.length / 3;
+  const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), idx = new Uint32Array(nf * 3);
+  for (let i = 0; i < nv; i++) {
+    pos[3*i] = rawPos[3*i] - nx * 0.5;
+    pos[3*i+1] = ny * 0.5 - rawPos[3*i+1];
+    pos[3*i+2] = rawPos[3*i+2] - wzLen * 0.5;
+    nrm[3*i] = rawNorm[3*i]; nrm[3*i+1] = -rawNorm[3*i+1]; nrm[3*i+2] = rawNorm[3*i+2];
+  }
+  for (let i = 0; i < nf; i++) {
+    idx[3*i] = rawIdx[3*i]; idx[3*i+1] = rawIdx[3*i+2]; idx[3*i+2] = rawIdx[3*i+1];
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  return geo;
+}
+
+// Brain Shell
+const dv = new DataView(meshBuf);
+const nVerts = dv.getUint32(0, true), nFaces = dv.getUint32(4, true);
+let off = 8;
+const rawPos = new Float32Array(meshBuf, off, nVerts * 3); off += nVerts * 12;
+const rawNorm = new Float32Array(meshBuf, off, nVerts * 3); off += nVerts * 12;
+const rawIdx = new Uint32Array(meshBuf, off, nFaces * 3);
+const brainGeo = parseMeshGeometry(rawPos, rawNorm, rawIdx);
+
+const shellMatGlass = new THREE.MeshPhysicalMaterial({
+  color: 0x9cb8e8, emissive: 0x16243d, emissiveIntensity: 0.35,
+  roughness: 0.22, metalness: 0.08, clearcoat: 0.6,
+  transparent: true, opacity: 0.14, depthWrite: false, side: THREE.FrontSide
+});
+const shellMatSolid = new THREE.MeshPhysicalMaterial({
+  color: 0x3b4456, roughness: 0.38, metalness: 0.16, clearcoat: 0.35,
+  transparent: true, opacity: 0.88, side: THREE.DoubleSide
+});
+const brainShell = new THREE.Mesh(brainGeo, shellMatGlass);
+brainShell.renderOrder = 2;
+scene.add(brainShell);
+
+// Major Region Meshes
+const majorGroup = new THREE.Group();
+majorGroup.renderOrder = 1;
+majorGroup.visible = false;
+scene.add(majorGroup);
+if (majorBuf) {
+  const mdv = new DataView(majorBuf);
+  const count = mdv.getUint32(0, true);
+  let mOff = 4;
+  for (let m = 0; m < count; m++) {
+    const sid = mdv.getUint32(mOff, true), nv = mdv.getUint32(mOff + 4, true), nf = mdv.getUint32(mOff + 8, true);
+    mOff += 12;
+    const p = new Float32Array(majorBuf, mOff, nv * 3); mOff += nv * 12;
+    const n = new Float32Array(majorBuf, mOff, nv * 3); mOff += nv * 12;
+    const fc = new Uint32Array(majorBuf, mOff, nf * 3); mOff += nf * 12;
+    const rInfo = meta.regions[String(sid)];
+    const col = new THREE.Color('#' + (rInfo?.color || '4dd0e1'));
+    const mesh = new THREE.Mesh(parseMeshGeometry(p, n, fc), new THREE.MeshPhysicalMaterial({
+      color: col, emissive: col, emissiveIntensity: 0.18,
+      roughness: 0.30, transparent: true, opacity: 0.16, depthWrite: false, side: THREE.FrontSide
+    }));
+    mesh.userData.sid = sid;
+    majorGroup.add(mesh);
+  }
+}
+
+// ---------- 4. 3D Volumetric Raymarcher ----------
+const tisTex = new THREE.Data3DTexture(tis, nx, ny, nz);
+tisTex.format = THREE.RedFormat; tisTex.type = THREE.UnsignedByteType;
+tisTex.minFilter = tisTex.magFilter = THREE.LinearFilter; tisTex.unpackAlignment = 1; tisTex.needsUpdate = true;
+const densTex = new THREE.Data3DTexture(dens, nx, ny, nz);
+densTex.format = THREE.RedFormat; densTex.type = THREE.UnsignedByteType;
+densTex.minFilter = densTex.magFilter = THREE.LinearFilter; densTex.unpackAlignment = 1; densTex.needsUpdate = true;
+
+const selVolArr = new Uint8Array(nx * ny * nz);
+const selVolTex = new THREE.Data3DTexture(selVolArr, nx, ny, nz);
+selVolTex.format = THREE.RedFormat; selVolTex.type = THREE.UnsignedByteType;
+selVolTex.minFilter = selVolTex.magFilter = THREE.LinearFilter; selVolTex.unpackAlignment = 1; selVolTex.needsUpdate = true;
+
+const volMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.BackSide,
+  uniforms: {
+    uTis: { value: tisTex }, uDens: { value: densTex }, uSelMask: { value: selVolTex },
+    uWorldSize: { value: new THREE.Vector3(nx, ny, wzLen) },
+    uOp: { value: 1.9 }, uTh: { value: 0.12 }, uMode: { value: 0 },
+    uHasSel: { value: 0 }, uSelTint: { value: 1 }, uSelColor: { value: new THREE.Color('#ff2e93') },
+    uClipOn: { value: 0 }, uClipNormal: { value: new THREE.Vector3(0, 0, -1) }, uClipConst: { value: 0 },
+    uCamPos: { value: new THREE.Vector3() }
+  },
+  vertexShader: `varying vec3 vWorld; void main(){ vec4 wp = modelMatrix * vec4(position,1.0); vWorld = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+  fragmentShader: `
+    precision highp float; precision highp sampler3D;
+    uniform sampler3D uTis, uDens, uSelMask;
+    uniform vec3 uWorldSize, uCamPos, uClipNormal, uSelColor;
+    uniform float uOp, uTh, uMode, uHasSel, uSelTint, uClipOn, uClipConst;
+    varying vec3 vWorld;
+    vec3 toTex(vec3 p){ return vec3(p.x/uWorldSize.x+0.5, 0.5-p.y/uWorldSize.y, p.z/uWorldSize.z+0.5); }
+    vec3 turbo(float t){
+      t=clamp(t,0.0,1.0);
+      vec3 c0=vec3(0.18,0.07,0.23),c1=vec3(0.15,0.48,0.92),c2=vec3(0.11,0.84,0.76),c3=vec3(0.65,0.94,0.24),c4=vec3(0.99,0.65,0.10),c5=vec3(0.76,0.12,0.09);
+      if(t<0.20)return mix(c0,c1,t/0.20); if(t<0.42)return mix(c1,c2,(t-0.20)/0.22);
+      if(t<0.64)return mix(c2,c3,(t-0.42)/0.22); if(t<0.82)return mix(c3,c4,(t-0.64)/0.18); return mix(c4,c5,(t-0.82)/0.18);
+    }
+    void main(){
+      vec3 o=uCamPos, d=normalize(vWorld-o), h=uWorldSize*0.5;
+      vec3 a=(-h-o)/d, b=(h-o)/d, mn=min(a,b), mx=max(a,b);
+      float t0=max(max(mn.x,mn.y),max(mn.z,0.0)), t1=min(min(mx.x,mx.y),mx.z);
+      if(t1<=t0) discard;
+      vec4 acc=vec4(0.0); float stepSz=1.3;
+      for(int i=0;i<360;i++){
+        float tt=t0+float(i)*stepSz; if(tt>t1||acc.a>0.96)break;
+        vec3 p=o+d*tt;
+        if(uClipOn>0.5&&(dot(p,uClipNormal)+uClipConst)<0.0)continue;
+        vec3 q=toTex(p); float vt=texture(uTis,q).r, vd=texture(uDens,q).r, vs=texture(uSelMask,q).r;
+        float val=uMode<0.5?vd:(uMode<1.5?max(vd,vt*0.55):vt);
+        if(val>uTh || (uHasSel>0.5 && vs>0.35)){
+          float nv=clamp((val-uTh)/max(1.0-uTh,0.05),0.0,1.0);
+          float al=clamp(pow(max(nv, vs*0.45),1.25)*uOp*0.08*stepSz,0.0,0.82);
+          vec3 col=uMode<0.5?turbo(vd):(uMode<1.5?mix(vec3(0.45,0.25,0.72)*vt,turbo(vd),smoothstep(0.05,0.55,vd)):mix(vec3(0.26,0.14,0.55),vec3(0.95,0.78,1.0),nv));
+          if(uHasSel>0.5){
+            if(vs>0.35){
+              if(uSelTint>0.5) col = mix(uSelColor, vec3(1.0), 0.22 * max(nv, vd));
+              al = clamp(max(al, 0.08 * uOp * stepSz), 0.0, 0.88);
+            } else {
+              al *= 0.14;
+              col *= 0.45;
+            }
+          }
+          acc.rgb+=(1.0-acc.a)*al*col; acc.a+=(1.0-acc.a)*al;
+        }
+      }
+      if(acc.a<0.015)discard; gl_FragColor=acc;
+    }
+  `
+});
+const volBox = new THREE.Mesh(new THREE.BoxGeometry(nx, ny, wzLen), volMat);
+volBox.renderOrder = 3; volBox.visible = false; scene.add(volBox);
+
+// ---------- 5. Slice Plane & Region LUT ----------
+const sliceCanvas = document.createElement('canvas');
+const sliceCtx = sliceCanvas.getContext('2d');
+const sliceTex = new THREE.CanvasTexture(sliceCanvas);
+sliceTex.minFilter = sliceTex.magFilter = THREE.LinearFilter;
+const sliceMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ map: sliceTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+);
+sliceMesh.renderOrder = 4; scene.add(sliceMesh);
+
+// Live Hover Highlight Overlay on 3D Slice Plane
+const hoverSliceCanvas = document.createElement('canvas');
+const hoverSliceCtx = hoverSliceCanvas.getContext('2d');
+const hoverSliceTex = new THREE.CanvasTexture(hoverSliceCanvas);
+hoverSliceTex.minFilter = hoverSliceTex.magFilter = THREE.LinearFilter;
+const hoverSliceMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(1, 1),
+  new THREE.MeshBasicMaterial({ map: hoverSliceTex, transparent: true, side: THREE.DoubleSide, depthWrite: false })
+);
+hoverSliceMesh.renderOrder = 4.5;
+hoverSliceMesh.visible = false;
+scene.add(hoverSliceMesh);
+
+const nLabels = (meta.ids || []).length + 1;
+const labelRgb = new Uint8Array(nLabels * 3);
+for (let i = 0; i < (meta.ids || []).length; i++) {
+  const r = meta.regions[String(meta.ids[i])];
+  const [R, G, B] = hexToRgb(r?.color);
+  labelRgb[(i + 1) * 3] = R; labelRgb[(i + 1) * 3 + 1] = G; labelRgb[(i + 1) * 3 + 2] = B;
+}
+
+// Selected Region Dynamic 3D Mesh
+let selHighlightHex = '#ff2e93';
+let selUseAllen = false;
+let regionMesh = null;
+function buildSelectedRegionMesh(sid) {
+  if (regionMesh) {
+    scene.remove(regionMesh); regionMesh.geometry.dispose(); regionMesh.material.dispose(); regionMesh = null;
+  }
+  if (!sid) return;
+  const desc = descendantsIdxMap.get(sid);
+  if (!desc || !desc.size) return;
+  const maskLut = new Uint8Array(nLabels);
+  for (const ix of desc) maskLut[ix] = 1;
+
+  const st = 2;
+  const sx = Math.floor(nx / st), sy = Math.floor(ny / st), sz = Math.floor(nz / st);
+  const grid = new Uint8Array(sx * sy * sz);
+  let count = 0;
+  for (let z = 0; z < sz; z++) {
+    const z0 = z * st;
+    for (let y = 0; y < sy; y++) {
+      const y0 = y * st;
+      for (let x = 0; x < sx; x++) {
+        if (maskLut[lab[(z0 * ny + y0) * nx + x * st]]) { grid[(z * sy + y) * sx + x] = 1; count++; }
+      }
+    }
+  }
+  if (count < 2) return;
+
+  const vMap = new Map(), verts = [], faces = [];
+  const getV = (x, y, z) => {
+    const k = (z * (sy + 1) + y) * (sx + 1) + x;
+    let id = vMap.get(k);
+    if (id === undefined) {
+      id = verts.length / 3; vMap.set(k, id);
+      verts.push(x * st - nx * 0.5, ny * 0.5 - y * st, z * st * zScale - wzLen * 0.5);
+    }
+    return id;
+  };
+  const quad = (a, b, c, d) => faces.push(a, b, c, a, c, d);
+  const at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= sx || y >= sy || z >= sz) ? 0 : grid[(z * sy + y) * sx + x];
+  for (let z = 0; z < sz; z++) for (let y = 0; y < sy; y++) for (let x = 0; x < sx; x++) {
+    if (!grid[(z * sy + y) * sx + x]) continue;
+    if (!at(x+1,y,z)) quad(getV(x+1,y,z), getV(x+1,y,z+1), getV(x+1,y+1,z+1), getV(x+1,y+1,z));
+    if (!at(x-1,y,z)) quad(getV(x,y,z), getV(x,y+1,z), getV(x,y+1,z+1), getV(x,y,z+1));
+    if (!at(x,y+1,z)) quad(getV(x,y+1,z), getV(x+1,y+1,z), getV(x+1,y+1,z+1), getV(x,y+1,z+1));
+    if (!at(x,y-1,z)) quad(getV(x,y,z), getV(x,y,z+1), getV(x+1,y,z+1), getV(x+1,y,z));
+    if (!at(x,y,z+1)) quad(getV(x,y,z+1), getV(x,y+1,z+1), getV(x+1,y+1,z+1), getV(x+1,y,z+1));
+    if (!at(x,y,z-1)) quad(getV(x,y,z), getV(x+1,y,z), getV(x+1,y+1,z), getV(x,y+1,z));
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(verts), 3));
+  geo.setIndex(faces);
+  geo.computeVertexNormals();
+  const colHex = selUseAllen ? ('#' + (meta.regions[String(sid)]?.color || 'ff2e93')) : selHighlightHex;
+  regionMesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(colHex), emissive: new THREE.Color(colHex), emissiveIntensity: 0.55,
+    roughness: 0.22, clearcoat: 0.45, transparent: true, opacity: 0.46, depthWrite: false, side: THREE.DoubleSide
+  }));
+  regionMesh.renderOrder = 2; scene.add(regionMesh);
+}
+
+// ---------- 6. Registered 3D Cells ----------
+const N = meta.cells;
+const cPos = new Float32Array(N * 3), cDia = new Float32Array(N), cDen = new Float32Array(N),
+      cAp = new Float32Array(N), cReal = new Float32Array(N), cRg = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  cPos[3*i] = cp[3*i] - nx * 0.5;
+  cPos[3*i+1] = ny * 0.5 - cp[3*i+1];
+  cPos[3*i+2] = cp[3*i+2] * zScale - wzLen * 0.5;
+  cDia[i] = cd[i] / meta.voxel_xy_um;
+  cDen[i] = cDens[i] / 255.0;
+  cAp[i]  = cp[3*i+2] / Math.max(nz - 1, 1);
+  cReal[i] = cSec[i] > 0 ? 1.0 : 0.0;
+  cRg[i] = cReg[i];
+}
+
+const regTexData = new Uint8Array(nLabels * 4);
+const regTex = new THREE.DataTexture(regTexData, nLabels, 1, THREE.RGBAFormat);
+regTex.minFilter = regTex.magFilter = THREE.NearestFilter;
+
+const cellGeo = new THREE.BufferGeometry();
+cellGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
+cellGeo.setAttribute('aDiam', new THREE.BufferAttribute(cDia, 1));
+cellGeo.setAttribute('aDens', new THREE.BufferAttribute(cDen, 1));
+cellGeo.setAttribute('aAp', new THREE.BufferAttribute(cAp, 1));
+cellGeo.setAttribute('aReal', new THREE.BufferAttribute(cReal, 1));
+cellGeo.setAttribute('aReg', new THREE.BufferAttribute(cRg, 1));
+
+const cellMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false,
+  uniforms: {
+    uRegTex: { value: regTex }, uRegCount: { value: nLabels },
+    uSizeMul: { value: 1.6 }, uHs: { value: 700 }, uColorMode: { value: 0 }, uStyle: { value: 1 },
+    uShowGaps: { value: 1 }, uHasSel: { value: 0 }, uSelTint: { value: 1 }, uSelColor: { value: new THREE.Color('#ff2e93') },
+    uSlabOn: { value: 0 }, uSlabAxis: { value: 2 }, uSlabPos: { value: 0 }, uSlabHalf: { value: 4.5 },
+    uClipOn: { value: 0 }, uClipNormal: { value: new THREE.Vector3(0, 0, -1) }, uClipConst: { value: 0 }
+  },
+  vertexShader: `
+    attribute float aDiam, aDens, aAp, aReal, aReg;
+    uniform sampler2D uRegTex;
+    uniform float uRegCount, uSizeMul, uHs, uColorMode, uShowGaps, uHasSel, uSelTint;
+    uniform float uSlabOn, uSlabAxis, uSlabPos, uSlabHalf, uClipOn, uClipConst;
+    uniform vec3 uClipNormal, uSelColor;
+    varying vec3 vColor; varying float vAlpha;
+    vec3 turbo(float t){
+      t=clamp(t,0.0,1.0);
+      vec3 c0=vec3(0.18,0.25,0.72),c1=vec3(0.15,0.55,0.95),c2=vec3(0.12,0.86,0.76),c3=vec3(0.65,0.94,0.24),c4=vec3(0.99,0.65,0.12),c5=vec3(0.85,0.18,0.12);
+      if(t<0.20)return mix(c0,c1,t/0.20); if(t<0.42)return mix(c1,c2,(t-0.20)/0.22);
+      if(t<0.64)return mix(c2,c3,(t-0.42)/0.22); if(t<0.82)return mix(c3,c4,(t-0.64)/0.18); return mix(c4,c5,(t-0.82)/0.18);
+    }
+    void main(){
+      vec4 rInfo = texture2D(uRegTex, vec2((aReg + 0.5) / uRegCount, 0.5));
+      float vis = 1.0;
+      if (uShowGaps < 0.5 && aReal < 0.5) vis = 0.0;
+      if (uHasSel > 0.5 && aReg < 0.5) vis = 0.0;
+      if (uSlabOn > 0.5) {
+        float coord = uSlabAxis < 0.5 ? position.x : (uSlabAxis < 1.5 ? position.y : position.z);
+        if (abs(coord - uSlabPos) > uSlabHalf) vis = 0.0;
+      }
+      if (uClipOn > 0.5 && (dot(position, uClipNormal) + uClipConst) < 0.0) vis = 0.0;
+      if (vis < 0.5) { gl_Position = vec4(2.0,2.0,2.0,1.0); gl_PointSize = 0.0; vAlpha = 0.0; return; }
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = min(max(1.5, aDiam * uSizeMul * uHs / max(-mv.z, 1.0)), 16.0);
+
+      if (uColorMode < 0.5) vColor = turbo(aDens);
+      else if (uColorMode < 1.5) vColor = aReg < 0.5 ? vec3(0.55,0.62,0.75) : mix(rInfo.rgb, vec3(1.0), 0.12);
+      else if (uColorMode < 2.5) vColor = turbo(clamp((aDiam * 40.0 - 5.0) / 16.0, 0.0, 1.0));
+      else if (uColorMode < 3.5) vColor = turbo(aAp);
+      else vColor = vec3(1.00, 0.80, 0.28);
+
+      if (uHasSel > 0.5 && rInfo.a > 0.75 && uSelTint > 0.5) {
+        vColor = mix(uSelColor, vec3(1.0), 0.15);
+      }
+
+      vAlpha = uHasSel > 0.5 ? (rInfo.a > 0.75 ? 0.96 : 0.04) : (uSlabOn > 0.5 ? 0.90 : 0.68);
+    }
+  `,
+  fragmentShader: `
+    uniform float uStyle; varying vec3 vColor; varying float vAlpha;
+    void main(){
+      if (vAlpha <= 0.005) discard;
+      vec2 p = gl_PointCoord * 2.0 - 1.0; float r2 = dot(p, p); if (r2 > 1.0) discard;
+      if (uStyle < 0.5) {
+        float nz = sqrt(max(0.0, 1.0 - r2));
+        float lit = 0.35 + 0.65 * max(0.0, dot(normalize(vec3(p.x, -p.y, nz)), normalize(vec3(0.45, 0.55, 0.7))));
+        gl_FragColor = vec4(vColor * lit, vAlpha);
+      } else if (uStyle < 1.5) {
+        float g = exp(-r2 * 2.8);
+        gl_FragColor = vec4(mix(vColor, vec3(1.0), g * 0.28), vAlpha * g);
+      } else {
+        gl_FragColor = vec4(vColor, vAlpha * smoothstep(1.0, 0.72, r2));
+      }
+    }
+  `
+});
+const cellPoints = new THREE.Points(cellGeo, cellMat);
+cellPoints.renderOrder = 5; scene.add(cellPoints);
+
+// ---------- 7. Region Selection & Tree ----------
+let selectedSid = null;
+let hoveredSid = null;
+
+function updateRegTexture() {
+  const selDesc = selectedSid ? descendantsIdxMap.get(selectedSid) : null;
+  for (let i = 1; i < nLabels; i++) {
+    regTexData[4*i]   = labelRgb[3*i];
+    regTexData[4*i+1] = labelRgb[3*i+1];
+    regTexData[4*i+2] = labelRgb[3*i+2];
+    regTexData[4*i+3] = selDesc ? (selDesc.has(i) ? 255 : 0) : 140;
+  }
+  regTex.needsUpdate = true;
+  cellMat.uniforms.uHasSel.value = selectedSid ? 1 : 0;
+  volMat.uniforms.uHasSel.value = selectedSid ? 1 : 0;
+
+  if (selDesc) {
+    const maskLut = new Uint8Array(nLabels);
+    for (const ix of selDesc) maskLut[ix] = 1;
+    const total = nx * ny * nz;
+    for (let i = 0; i < total; i++) selVolArr[i] = maskLut[lab[i]] ? 255 : 0;
+  } else {
+    selVolArr.fill(0);
+  }
+  selVolTex.needsUpdate = true;
+}
+
+function applySelHighlightColor() {
+  const hex = (selUseAllen && selectedSid && meta.regions[String(selectedSid)])
+    ? ('#' + meta.regions[String(selectedSid)].color)
+    : selHighlightHex;
+  const c = new THREE.Color(hex);
+  cellMat.uniforms.uSelColor.value.copy(c);
+  volMat.uniforms.uSelColor.value.copy(c);
+  if (regionMesh) {
+    regionMesh.material.color.copy(c);
+    regionMesh.material.emissive.copy(c);
+  }
+  document.getElementById('sel-color-pick').value = hex;
+  if (selectedSid) updateSlice();
+}
+
+function selectRegion(sid) {
+  selectedSid = sid || null;
+  updateRegTexture();
+  buildSelectedRegionMesh(selectedSid);
+  applySelHighlightColor();
+  document.querySelectorAll('.tree-row').forEach(el => {
+    el.classList.toggle('active', Number(el.dataset.sid) === selectedSid);
+  });
+  const card = document.getElementById('sel-card');
+  if (!selectedSid || !meta.regions[String(selectedSid)]) {
+    card.classList.remove('show');
+    updateSlice();
+    return;
+  }
+  const r = meta.regions[String(selectedSid)];
+  card.classList.add('show');
+  document.getElementById('sel-swatch').style.background = '#' + r.color;
+  document.getElementById('sel-title').textContent = `${r.name} (${r.acronym})`;
+  document.getElementById('sel-cnt').textContent = r.count.toLocaleString();
+  document.getElementById('sel-dens').textContent = fmt(r.density_per_mm3);
+  document.getElementById('sel-vol').textContent = r.volume_mm3;
+  document.getElementById('sel-diam').textContent = r.mean_diam_um ?? '–';
+  updateSlice();
+}
+updateRegTexture();
+
+document.querySelectorAll('.sel-dot').forEach(btn => {
+  btn.onclick = () => { selUseAllen = false; selHighlightHex = btn.dataset.col; applySelHighlightColor(); };
+});
+document.getElementById('btn-col-allen').onclick = () => { selUseAllen = true; applySelHighlightColor(); };
+document.getElementById('sel-color-pick').oninput = e => { selUseAllen = false; selHighlightHex = e.target.value; applySelHighlightColor(); };
+document.getElementById('chk-sel-tint').onchange = e => {
+  const v = e.target.checked ? 1 : 0;
+  cellMat.uniforms.uSelTint.value = v;
+  volMat.uniforms.uSelTint.value = v;
+  if (selectedSid) updateSlice();
+};
+
+const regTreeEl = document.getElementById('reg-tree');
+function renderRegionTree(filter = '') {
+  const q = filter.trim().toLowerCase();
+  regTreeEl.innerHTML = '';
+  const matchSet = new Set();
+  if (q) {
+    const visit = n => {
+      const r = meta.regions[String(n.id)];
+      let ok = r && (r.name.toLowerCase().includes(q) || r.acronym.toLowerCase().includes(q));
+      for (const ch of (n.children || [])) if (visit(ch)) ok = true;
+      if (ok) matchSet.add(n.id);
+      return ok;
+    };
+    (meta.tree || []).forEach(visit);
+  }
+  function makeNode(n, depth = 0) {
+    if (q && !matchSet.has(n.id)) return null;
+    const r = meta.regions[String(n.id)];
+    if (!r) return null;
+    const wrap = document.createElement('div');
+    wrap.className = 'tree-node';
+    const hasKids = (n.children || []).some(ch => !q || matchSet.has(ch.id));
+    let expanded = q ? true : depth < 2;
+
+    const row = document.createElement('div');
+    row.className = 'tree-row' + (n.id === selectedSid ? ' active' : '');
+    row.dataset.sid = n.id;
+    row.innerHTML = `
+      <span class="tree-tw">${hasKids ? (expanded ? '▾' : '▸') : '·'}</span>
+      <span class="tree-dot" style="background:#${r.color}"></span>
+      <span class="tree-lbl" title="${r.name}">${r.acronym} — ${r.name}</span>
+      <span class="tree-cnt">${fmtShort(r.count)}</span>
+    `;
+    const kidsEl = document.createElement('div');
+    kidsEl.className = 'tree-kids';
+    kidsEl.style.display = expanded ? 'block' : 'none';
+
+    row.querySelector('.tree-tw').onclick = e => {
+      e.stopPropagation();
+      if (!hasKids) return;
+      expanded = !expanded;
+      kidsEl.style.display = expanded ? 'block' : 'none';
+      row.querySelector('.tree-tw').textContent = expanded ? '▾' : '▸';
+    };
+    row.onclick = () => selectRegion(n.id === selectedSid ? null : n.id);
+    wrap.appendChild(row);
+    if (hasKids) {
+      for (const ch of n.children) {
+        const kn = makeNode(ch, depth + 1);
+        if (kn) kidsEl.appendChild(kn);
+      }
+      wrap.appendChild(kidsEl);
+    }
+    return wrap;
+  }
+  for (const root of (meta.tree || [])) {
+    const el = makeNode(root, 0);
+    if (el) regTreeEl.appendChild(el);
+  }
+}
+renderRegionTree();
+document.getElementById('reg-search').oninput = e => renderRegionTree(e.target.value);
+document.getElementById('btn-clear-reg').onclick = () => selectRegion(null);
+
+// ---------- 8. Slice Plane & 2D Section Viewer ----------
+const sections = meta.sections;
+let activeSecIdx = Math.floor(sections.length / 2);
+
+function updateSlice() {
+  const on = document.getElementById('chk-slice').checked;
+  sliceMesh.visible = on;
+  const plane = document.getElementById('slice-plane').value;
+  const overlay = document.getElementById('slice-overlay').value;
+  const sl = document.getElementById('slice-slider');
+  const maxIdx = plane === 'coronal' ? nz - 1 : (plane === 'sagittal' ? nx - 1 : ny - 1);
+  if (Number(sl.max) !== maxIdx) { sl.max = maxIdx; sl.value = Math.round(maxIdx / 2); }
+  const idxVal = Math.min(maxIdx, Math.max(0, Number(sl.value)));
+
+  let w, h;
+  if (plane === 'coronal') {
+    w = nx; h = ny; sliceMesh.scale.set(nx, ny, 1); sliceMesh.rotation.set(0, 0, 0);
+    const zPos = idxVal * zScale - wzLen * 0.5;
+    sliceMesh.position.set(0, 0, zPos);
+    clipPlane.normal.set(0, 0, -1); clipPlane.constant = zPos;
+    cellMat.uniforms.uSlabAxis.value = 2; cellMat.uniforms.uSlabPos.value = zPos;
+    document.getElementById('slice-pos').textContent = `${(idxVal * meta.voxel_z_um / 1000).toFixed(2)} mm`;
+  } else if (plane === 'sagittal') {
+    w = nz; h = ny; sliceMesh.scale.set(wzLen, ny, 1); sliceMesh.rotation.set(0, Math.PI / 2, 0);
+    const xPos = idxVal - nx * 0.5;
+    sliceMesh.position.set(xPos, 0, 0);
+    clipPlane.normal.set(-1, 0, 0); clipPlane.constant = xPos;
+    cellMat.uniforms.uSlabAxis.value = 0; cellMat.uniforms.uSlabPos.value = xPos;
+    document.getElementById('slice-pos').textContent = `${(idxVal * meta.voxel_xy_um / 1000).toFixed(2)} mm`;
+  } else {
+    w = nx; h = nz; sliceMesh.scale.set(nx, wzLen, 1); sliceMesh.rotation.set(-Math.PI / 2, 0, 0);
+    const yPos = ny * 0.5 - idxVal;
+    sliceMesh.position.set(0, yPos, 0);
+    clipPlane.normal.set(0, -1, 0); clipPlane.constant = yPos;
+    cellMat.uniforms.uSlabAxis.value = 1; cellMat.uniforms.uSlabPos.value = yPos;
+    document.getElementById('slice-pos').textContent = `${(idxVal * meta.voxel_xy_um / 1000).toFixed(2)} mm`;
+  }
+
+  sliceCanvas.width = w; sliceCanvas.height = h;
+  const imgData = sliceCtx.createImageData(w, h);
+  const px = imgData.data;
+  const selDesc = selectedSid ? descendantsIdxMap.get(selectedSid) : null;
+
+  for (let cy = 0; cy < h; cy++) {
+    for (let cx = 0; cx < w; cx++) {
+      let x, y, z;
+      if (plane === 'coronal') { x = cx; y = cy; z = idxVal; }
+      else if (plane === 'sagittal') { x = idxVal; y = cy; z = nz - 1 - cx; }
+      else { x = cx; y = idxVal; z = cy; }
+
+      const vIdx = (z * ny + y) * nx + x;
+      const vt = tis[vIdx], vd = dens[vIdx], lb = lab[vIdx];
+      const o = (cy * w + cx) * 4;
+      if (vt === 0 && vd === 0 && lb === 0) { px[o + 3] = 0; continue; }
+
+      let r = 0, g = 0, b = 0, a = 235;
+      const inSel = !selDesc || selDesc.has(lb);
+
+      if (overlay === 'nissl') {
+        r = vt * 0.88; g = vt * 0.72; b = vt;
+      } else if (overlay === 'density') {
+        [r, g, b] = turboRgb(vd / 255);
+      } else if (overlay === 'allen') {
+        if (lb > 0) { r = labelRgb[3*lb]; g = labelRgb[3*lb+1]; b = labelRgb[3*lb+2]; }
+        else { r = vt * 0.35; g = vt * 0.35; b = vt * 0.45; }
+      } else if (overlay === 'allen_blend') {
+        const [dr, dg, db] = turboRgb(vd / 255);
+        if (lb > 0) {
+          r = labelRgb[3*lb] * 0.45 + dr * 0.55;
+          g = labelRgb[3*lb+1] * 0.45 + dg * 0.55;
+          b = labelRgb[3*lb+2] * 0.45 + db * 0.55;
+        } else { r = dr; g = dg; b = db; }
+      } else {
+        const [dr, dg, db] = turboRgb(vd / 255);
+        const wMix = Math.min(1, vd / 160) * 0.75;
+        r = vt * 0.78 * (1 - wMix) + dr * wMix;
+        g = vt * 0.62 * (1 - wMix) + dg * wMix;
+        b = vt * 0.95 * (1 - wMix) + db * wMix;
+      }
+
+      if (selDesc && !inSel) { r *= 0.25; g *= 0.25; b *= 0.25; a = 135; }
+      else if (selDesc && inSel && document.getElementById('chk-sel-tint').checked) {
+        const sc = cellMat.uniforms.uSelColor.value;
+        r = r * 0.45 + sc.r * 255 * 0.55;
+        g = g * 0.45 + sc.g * 255 * 0.55;
+        b = b * 0.45 + sc.b * 255 * 0.55;
+      }
+      px[o] = Math.round(r); px[o+1] = Math.round(g); px[o+2] = Math.round(b); px[o+3] = a;
+    }
+  }
+  sliceCtx.putImageData(imgData, 0, 0);
+  sliceTex.needsUpdate = true;
+  hoverSliceMesh.scale.copy(sliceMesh.scale);
+  hoverSliceMesh.rotation.copy(sliceMesh.rotation);
+  hoverSliceMesh.position.copy(sliceMesh.position);
+  hoverSliceCanvas.width = w; hoverSliceCanvas.height = h;
+  lastHoverDrawKey = '';
+  if (hoveredSid) paintHoverHighlight(hoveredSid);
+
+  const clipOn = document.getElementById('chk-clip').checked && on;
+  const planes = clipOn ? [clipPlane] : [];
+  shellMatGlass.clippingPlanes = planes; shellMatSolid.clippingPlanes = planes;
+  volMat.uniforms.uClipOn.value = clipOn ? 1 : 0;
+  volMat.uniforms.uClipNormal.value.copy(clipPlane.normal);
+  volMat.uniforms.uClipConst.value = clipPlane.constant;
+  cellMat.uniforms.uClipOn.value = clipOn ? 1 : 0;
+  cellMat.uniforms.uClipNormal.value.copy(clipPlane.normal);
+  cellMat.uniforms.uClipConst.value = clipPlane.constant;
+  cellMat.uniforms.uSlabOn.value = (document.getElementById('chk-slab').checked && on) ? 1 : 0;
+}
+
+// 2D Canvas Rendering (Heatmap or Allen Regions)
+function render2DCanvas(zSlot, mode) {
+  const cnv = document.getElementById('cnv-2d');
+  cnv.width = nx; cnv.height = ny;
+  const ctx = cnv.getContext('2d');
+  const im = ctx.createImageData(nx, ny);
+  const d = im.data;
+  const base = zSlot * ny * nx;
+  for (let i = 0; i < ny * nx; i++) {
+    const vt = tis[base + i], vd = dens[base + i], lb = lab[base + i];
+    const o = i * 4;
+    if (vt === 0 && vd === 0 && lb === 0) { d[o]=4; d[o+1]=7; d[o+2]=15; d[o+3]=255; continue; }
+    if (mode === 'allen') {
+      if (lb > 0) { d[o]=labelRgb[3*lb]; d[o+1]=labelRgb[3*lb+1]; d[o+2]=labelRgb[3*lb+2]; }
+      else { d[o]=45; d[o+1]=52; d[o+2]=68; }
+    } else {
+      const [r, g, b] = turboRgb(vd / 255);
+      d[o]=r; d[o+1]=g; d[o+2]=b;
+    }
+    d[o+3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
+function selectSection(idxSec, jumpSlice = true) {
+  activeSecIdx = Math.max(0, Math.min(sections.length - 1, idxSec));
+  const sec = sections[activeSecIdx];
+  const tag = `SE-${String(sec.section).padStart(4, '0')}`;
+
+  document.querySelectorAll('.sec-item').forEach(el => el.classList.toggle('active', Number(el.dataset.idx) === activeSecIdx));
+  document.getElementById('ins-title').textContent = `${tag} (z = ${(sec.z_um / 1000).toFixed(2)} mm)`;
+  document.getElementById('ins-stat-l').textContent = `Kept: ${sec.kept_in_tissue.toLocaleString()} · Area: ${sec.tissue_area_mm2} mm²`;
+  document.getElementById('ins-stat-r').textContent = `${Math.round(sec.density_2d_cells_per_mm2).toLocaleString()} /mm² · ${Math.round(sec.mean_density_3d_cells_per_mm3).toLocaleString()} /mm³`;
+
+  const mode = document.getElementById('ins-mode').value;
+  const grid = document.getElementById('ins-grid');
+  const c1 = document.getElementById('card-1'), c2 = document.getElementById('card-2'), c3 = document.getElementById('card-3');
+  const i1 = document.getElementById('img-1'), i2 = document.getElementById('img-2'), i3 = document.getElementById('img-3');
+  const cnv = document.getElementById('cnv-2d');
+  const l1 = document.getElementById('lbl-1'), l2 = document.getElementById('lbl-2'), l3 = document.getElementById('lbl-3');
+
+  c1.style.display = c2.style.display = c3.style.display = 'none';
+  i3.style.display = 'none'; cnv.style.display = 'none';
+  grid.className = 'ins-grid';
+
+  if (mode === '3way') {
+    grid.classList.add('cols-3');
+    c1.style.display = c2.style.display = c3.style.display = 'flex';
+    l1.textContent = 'Original Raw'; i1.src = resolveAssetUrl(`raw/${tag}.jpg`);
+    l2.textContent = 'BG-Removed Reg'; i2.src = resolveAssetUrl(`registered/${tag}.${imgExt}`);
+    l3.textContent = 'Points Overlay'; i3.src = resolveAssetUrl(`overlays/${tag}.${imgExt}`); i3.style.display = 'block';
+  } else if (mode === 'side') {
+    grid.classList.add('cols-2');
+    c1.style.display = c3.style.display = 'flex';
+    l1.textContent = 'Original Raw'; i1.src = resolveAssetUrl(`raw/${tag}.jpg`);
+    l3.textContent = 'Points Overlay'; i3.src = resolveAssetUrl(`overlays/${tag}.${imgExt}`); i3.style.display = 'block';
+  } else if (mode === 'raw') {
+    grid.classList.add('cols-1'); c1.style.display = 'flex';
+    l1.textContent = 'Original Raw Image'; i1.src = resolveAssetUrl(`raw/${tag}.jpg`);
+  } else if (mode === 'registered') {
+    grid.classList.add('cols-1'); c2.style.display = 'flex';
+    l2.textContent = 'BG-Removed Registered'; i2.src = resolveAssetUrl(`registered/${tag}.${imgExt}`);
+  } else if (mode === 'overlay') {
+    grid.classList.add('cols-1'); c3.style.display = 'flex';
+    l3.textContent = 'Registered + Points Overlay'; i3.src = resolveAssetUrl(`overlays/${tag}.${imgExt}`); i3.style.display = 'block';
+  } else {
+    grid.classList.add('cols-1'); c3.style.display = 'flex';
+    l3.textContent = mode === 'allen' ? 'Allen Brain Regions (Hover for counts)' : '2D Density Heatmap';
+    render2DCanvas(sec.z_slot, mode); cnv.style.display = 'block';
+  }
+
+  if (jumpSlice) {
+    document.getElementById('slice-plane').value = 'coronal';
+    const sl = document.getElementById('slice-slider'); sl.max = nz - 1; sl.value = sec.z_slot;
+    updateSlice();
+  }
+  drawApChart();
+}
+
+// ---------- 9. Hover Tooltip & Live Region Highlighting (3D + 2D) ----------
+const tooltip = document.getElementById('tooltip');
+const raycaster = new THREE.Raycaster();
+const mouseNdc = new THREE.Vector2();
+const hov2dReg = document.getElementById('hov-2d-reg');
+const hov2dOv  = document.getElementById('hov-2d-ov');
+let lastHoverDrawKey = '';
+
+function paintMaskToCanvas(cnv, w, h, sid, getLb) {
+  cnv.width = w; cnv.height = h;
+  const ctx = cnv.getContext('2d');
+  if (!sid) { ctx.clearRect(0, 0, w, h); return; }
+  const desc = descendantsIdxMap.get(sid);
+  if (!desc || !desc.size) { ctx.clearRect(0, 0, w, h); return; }
+  const rInfo = meta.regions[String(sid)];
+  const [R, G, B] = hexToRgb(rInfo?.color || '4dd0e1');
+
+  const hit = new Uint8Array(w * h);
+  for (let cy = 0; cy < h; cy++) {
+    for (let cx = 0; cx < w; cx++) {
+      if (desc.has(getLb(cx, cy))) hit[cy * w + cx] = 1;
+    }
+  }
+  const im = ctx.createImageData(w, h);
+  const d = im.data;
+  for (let cy = 0; cy < h; cy++) {
+    for (let cx = 0; cx < w; cx++) {
+      const i = cy * w + cx;
+      if (!hit[i]) continue;
+      const edge = (cx === 0 || cx === w - 1 || cy === 0 || cy === h - 1 ||
+        !hit[i - 1] || !hit[i + 1] || !hit[i - w] || !hit[i + w]);
+      const o = i * 4;
+      if (edge) {
+        d[o] = 255; d[o+1] = 240; d[o+2] = 110; d[o+3] = 245;
+      } else {
+        d[o] = Math.min(255, Math.round(R * 0.75 + 65));
+        d[o+1] = Math.min(255, Math.round(G * 0.75 + 65));
+        d[o+2] = Math.min(255, Math.round(B * 0.75 + 65));
+        d[o+3] = 135;
+      }
+    }
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
+function paintHoverHighlight(sid) {
+  const plane = document.getElementById('slice-plane').value;
+  const slVal = Number(document.getElementById('slice-slider').value);
+  const z2d = sections[activeSecIdx].z_slot;
+  const key = `${sid || 0}|${plane}|${slVal}|${z2d}`;
+  if (key === lastHoverDrawKey) return;
+  lastHoverDrawKey = key;
+
+  // 1) Highlight on 3D Slice Plane
+  if (!sid || !sliceMesh.visible) {
+    hoverSliceMesh.visible = false;
+  } else {
+    const w = hoverSliceCanvas.width || nx, h = hoverSliceCanvas.height || ny;
+    paintMaskToCanvas(hoverSliceCanvas, w, h, sid, (cx, cy) => {
+      let x, y, z;
+      if (plane === 'coronal') { x = cx; y = cy; z = slVal; }
+      else if (plane === 'sagittal') { x = slVal; y = cy; z = nz - 1 - cx; }
+      else { x = cx; y = slVal; z = cy; }
+      return lab[(z * ny + y) * nx + x];
+    });
+    hoverSliceTex.needsUpdate = true;
+    hoverSliceMesh.visible = true;
+  }
+
+  // 2) Highlight on 2D Viewer overlays
+  paintMaskToCanvas(hov2dReg, nx, ny, sid, (cx, cy) => lab[(z2d * ny + cy) * nx + cx]);
+  paintMaskToCanvas(hov2dOv, nx, ny, sid, (cx, cy) => lab[(z2d * ny + cy) * nx + cx]);
+
+  // 3) Softly highlight matching 3D major division inside the brain shell
+  const showAllMajors = document.getElementById('chk-majors').checked;
+  const baseOp = parseFloat(document.getElementById('reg-op').value);
+  const hoverIdx = sid ? idToIdx.get(sid) : null;
+  let anyMajorLit = false;
+  majorGroup.children.forEach(m => {
+    const mDesc = descendantsIdxMap.get(m.userData.sid);
+    const isHit = Boolean(sid && (m.userData.sid === sid || (hoverIdx && mDesc && mDesc.has(hoverIdx))));
+    if (isHit) {
+      m.visible = true;
+      m.material.opacity = 0.42;
+      m.material.emissiveIntensity = 0.65;
+      anyMajorLit = true;
+    } else {
+      m.visible = showAllMajors;
+      m.material.opacity = baseOp;
+      m.material.emissiveIntensity = 0.18;
+    }
+  });
+  majorGroup.visible = showAllMajors || anyMajorLit;
+}
+
+function clearHover() {
+  tooltip.style.display = 'none';
+  if (hoveredSid !== null) {
+    hoveredSid = null;
+    paintHoverHighlight(null);
+  }
+}
+
+function showRegionTooltip(clientX, clientY, vx, vy, vz) {
+  if (vx < 0 || vx >= nx || vy < 0 || vy >= ny || vz < 0 || vz >= nz) {
+    clearHover();
+    return;
+  }
+  const vIdx = (vz * ny + vy) * nx + vx;
+  let lb = lab[vIdx];
+  // If right on outer brain shell boundary, check small 3x3 neighborhood
+  if (lb === 0) {
+    outer: for (let dz = -1; dz <= 1; dz++) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const xx = vx + dx, yy = vy + dy, zz = vz + dz;
+      if (xx >= 0 && xx < nx && yy >= 0 && yy < ny && zz >= 0 && zz < nz) {
+        const candidate = lab[(zz * ny + yy) * nx + xx];
+        if (candidate > 0) { lb = candidate; break outer; }
+      }
+    }
+  }
+  const sid = idxToId.get(lb);
+  const reg = sid ? meta.regions[String(sid)] : null;
+  const localDens = Math.round((dens[vIdx] / 255) * meta.density_p99);
+
+  if (!reg && dens[vIdx] === 0 && tis[vIdx] === 0) {
+    clearHover();
+    return;
+  }
+  hoveredSid = sid || null;
+  paintHoverHighlight(hoveredSid);
+
+  if (reg) {
+    tooltip.innerHTML = `
+      <div class="tt-head">
+        <span class="tt-swatch" style="background:#${reg.color}"></span>
+        <span>${reg.name} <span class="tt-acr">(${reg.acronym})</span></span>
+      </div>
+      <div class="tt-grid">
+        <span class="tt-k">Region Cell Count</span><span class="tt-v" style="color:var(--gold)">${reg.count.toLocaleString()}</span>
+        <span class="tt-k">Region Density</span><span class="tt-v">${fmt(reg.density_per_mm3)} /mm³</span>
+        <span class="tt-k">Region Volume</span><span class="tt-v">${reg.volume_mm3} mm³</span>
+        <span class="tt-k">Local Voxel Density</span><span class="tt-v">${localDens.toLocaleString()} /mm³</span>
+      </div>
+    `;
+  } else {
+    tooltip.innerHTML = `
+      <div class="tt-head"><span>Brain Tissue (Unassigned edge)</span></div>
+      <div class="tt-grid">
+        <span class="tt-k">Local Voxel Density</span><span class="tt-v">${localDens.toLocaleString()} /mm³</span>
+      </div>
+    `;
+  }
+
+  tooltip.style.display = 'block';
+  const tw = tooltip.offsetWidth || 240, th = tooltip.offsetHeight || 110;
+  const px = Math.min(window.innerWidth - tw - 12, clientX + 14);
+  const py = Math.min(window.innerHeight - th - 12, clientY + 14);
+  tooltip.style.left = Math.max(8, px) + 'px';
+  tooltip.style.top = Math.max(8, py) + 'px';
+}
+
+// Hover on 3D Viewport
+let downX = 0, downY = 0, pointerDragged = false;
+renderer.domElement.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; pointerDragged = false; });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) pointerDragged = true;
+  const r = renderer.domElement.getBoundingClientRect();
+  mouseNdc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+  mouseNdc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  raycaster.setFromCamera(mouseNdc, camera);
+
+  const targets = [];
+  if (sliceMesh.visible) targets.push(sliceMesh);
+  if (majorGroup.visible) targets.push(...majorGroup.children);
+  if (brainShell.visible) targets.push(brainShell);
+
+  const hits = raycaster.intersectObjects(targets, false);
+  if (!hits.length) { clearHover(); return; }
+
+  const p = hits[0].point;
+  const vx = Math.max(0, Math.min(nx - 1, Math.round(p.x + nx * 0.5)));
+  const vy = Math.max(0, Math.min(ny - 1, Math.round(ny * 0.5 - p.y)));
+  const vz = Math.max(0, Math.min(nz - 1, Math.round((p.z + wzLen * 0.5) / zScale)));
+  showRegionTooltip(e.clientX, e.clientY, vx, vy, vz);
+});
+renderer.domElement.addEventListener('pointerleave', clearHover);
+renderer.domElement.addEventListener('click', () => {
+  if (!pointerDragged && hoveredSid) selectRegion(hoveredSid === selectedSid ? null : hoveredSid);
+});
+
+// Hover on 2D Registered / Overlay / Heatmap / Allen Views
+function bind2DHover(el) {
+  el.addEventListener('mousemove', e => {
+    const r = el.getBoundingClientRect();
+    const u = (e.clientX - r.left) / Math.max(r.width, 1);
+    const v = (e.clientY - r.top) / Math.max(r.height, 1);
+    const vx = Math.max(0, Math.min(nx - 1, Math.floor(u * nx)));
+    const vy = Math.max(0, Math.min(ny - 1, Math.floor(v * ny)));
+    const vz = sections[activeSecIdx].z_slot;
+    showRegionTooltip(e.clientX, e.clientY, vx, vy, vz);
+  });
+  el.addEventListener('mouseleave', clearHover);
+  el.addEventListener('click', () => { if (hoveredSid) selectRegion(hoveredSid === selectedSid ? null : hoveredSid); });
+}
+bind2DHover(document.getElementById('img-2'));
+bind2DHover(document.getElementById('img-3'));
+bind2DHover(document.getElementById('cnv-2d'));
+
+// ---------- 10. Section List, Charts & Colorbar ----------
+const secListEl = document.getElementById('sec-list');
+function renderSectionList(filter = '') {
+  const q = filter.trim().toLowerCase();
+  secListEl.innerHTML = '';
+  sections.forEach((s, i) => {
+    const name = `SE-${String(s.section).padStart(4, '0')}`;
+    if (q && !name.toLowerCase().includes(q) && !String(s.section).includes(q)) return;
+    const div = document.createElement('div');
+    div.className = 'sec-item' + (i === activeSecIdx ? ' active' : '');
+    div.dataset.idx = i;
+    div.innerHTML = `
+      <div><div class="sec-name">${name}</div><div class="sec-meta">${s.kept_in_tissue.toLocaleString()} cells · ${s.tissue_area_mm2} mm²</div></div>
+      <div class="sec-dens">${Math.round(s.mean_density_3d_cells_per_mm3).toLocaleString()}<br><span style="font-size:9px;color:var(--muted);">/mm³</span></div>
+    `;
+    div.onclick = () => {
+      document.getElementById('workspace').classList.remove('no-2d');
+      document.getElementById('btn-2d').classList.add('active');
+      selectSection(i, true);
+    };
+    secListEl.appendChild(div);
+  });
+}
+renderSectionList();
+
+function drawApChart() {
+  const c = document.getElementById('chart-ap'), ctx = c.getContext('2d'), W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const vals = sections.map(s => s.mean_density_3d_cells_per_mm3), mx = Math.max(...vals, 1), bw = W / sections.length;
+  sections.forEach((s, i) => {
+    const h = (s.mean_density_3d_cells_per_mm3 / mx) * (H - 10);
+    ctx.fillStyle = i === activeSecIdx ? '#ffcc4d' : 'rgba(77, 208, 225, 0.72)';
+    ctx.fillRect(i * bw, H - h - 2, Math.max(1, bw - 0.5), h);
+  });
+}
+function drawDiamChart() {
+  const c = document.getElementById('chart-diam'), ctx = c.getContext('2d'), W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const hist = meta.diam_hist || [], mx = Math.max(...hist, 1), bw = W / Math.max(hist.length, 1);
+  hist.forEach((v, i) => {
+    const h = (v / mx) * (H - 14);
+    ctx.fillStyle = '#7c9eff'; ctx.fillRect(i * bw + 2, H - h - 12, Math.max(2, bw - 4), h);
+    ctx.fillStyle = '#8b98b2'; ctx.font = '9px sans-serif';
+    if (i % 2 === 0) ctx.fillText(String(meta.diam_edges[i]), i * bw + 2, H - 2);
+  });
+}
+drawDiamChart();
+document.getElementById('chart-ap').addEventListener('click', e => {
+  const r = e.target.getBoundingClientRect();
+  selectSection(Math.floor(((e.clientX - r.left) / r.width) * sections.length), true);
+});
+
+function updateColorbar() {
+  const mode = Number(document.getElementById('cell-color-mode').value);
+  const bar = document.getElementById('cb-bar'), title = document.getElementById('cb-title'),
+        cmin = document.getElementById('cb-min'), cmid = document.getElementById('cb-mid'), cmax = document.getElementById('cb-max');
+  bar.style.background = 'linear-gradient(90deg, #2e40b8, #268cf2, #1fdbc2, #a6f03d, #fca61f, #d92e1f)';
+  if (mode === 0) {
+    title.textContent = '3D Cell Density (cells/mm³)';
+    cmin.textContent = '0'; cmid.textContent = fmt(meta.density_p99 * 0.5); cmax.textContent = fmt(meta.density_p99) + '+';
+  } else if (mode === 1) {
+    title.textContent = 'Allen Brain Regions';
+    bar.style.background = 'linear-gradient(90deg, #70FF71, #7ED04B, #FF90FF, #FF7080, #F0F080, #4dd0e1)';
+    cmin.textContent = 'CTX'; cmid.textContent = 'HPF · TH'; cmax.textContent = 'CB · HB';
+  } else if (mode === 2) {
+    title.textContent = 'Cell Equivalent Diameter (µm)';
+    cmin.textContent = '5 µm'; cmid.textContent = '13 µm'; cmax.textContent = '21+ µm';
+  } else if (mode === 3) {
+    title.textContent = 'AP Section Position (mm)';
+    cmin.textContent = '0.0'; cmid.textContent = ((nz * meta.voxel_z_um / 1000) * 0.5).toFixed(1);
+    cmax.textContent = (nz * meta.voxel_z_um / 1000).toFixed(1);
+  } else {
+    title.textContent = 'Luminous Gold Uniform'; bar.style.background = '#ffcc47';
+    cmin.textContent = ''; cmid.textContent = 'Uniform'; cmax.textContent = '';
+  }
+}
+updateColorbar();
+
+// ---------- 11. Camera, ResizeObserver & Controls ----------
+function setCamera(preset) {
+  controls.target.set(0, 0, 0);
+  const dist = Math.max(nx, ny, wzLen) * 1.45;
+  if (preset === 'coronal') camera.position.set(0, 0, dist);
+  else if (preset === 'sagittal') camera.position.set(dist, 0, 0);
+  else if (preset === 'horiz') camera.position.set(0, dist, 0.01);
+  else camera.position.set(dist * 0.72, dist * 0.42, dist * 0.72);
+  controls.update();
+}
+setCamera('iso');
+
+function resizeCanvas() {
+  const w = vpWrap.clientWidth, h = vpWrap.clientHeight;
+  if (w < 10 || h < 10) return;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  cellMat.uniforms.uHs.value = h * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+}
+new ResizeObserver(resizeCanvas).observe(vpWrap);
+
+if (window.innerWidth <= 900) document.body.classList.add('sb-collapsed');
+document.getElementById('btn-sidebar').onclick = () => document.body.classList.toggle('sb-collapsed');
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.tab-btn, .tab-pane').forEach(x => x.classList.remove('active'));
+    btn.classList.add('active'); document.getElementById(btn.dataset.tab).classList.add('active');
+  };
+});
+document.getElementById('sec-search').oninput = e => renderSectionList(e.target.value);
+
+document.getElementById('chk-shell').onchange = e => brainShell.visible = e.target.checked;
+document.getElementById('shell-style').onchange = e => brainShell.material = e.target.value === 'solid' ? shellMatSolid : shellMatGlass;
+document.getElementById('shell-op').oninput = e => {
+  const v = parseFloat(e.target.value); shellMatGlass.opacity = shellMatSolid.opacity = v;
+  document.getElementById('val-shell-op').textContent = v.toFixed(2);
+};
+document.getElementById('chk-majors').onchange = e => {
+  majorGroup.visible = e.target.checked;
+  majorGroup.children.forEach(m => m.visible = e.target.checked);
+};
+document.getElementById('reg-op').oninput = e => {
+  const v = parseFloat(e.target.value); majorGroup.children.forEach(m => m.material.opacity = v);
+  document.getElementById('val-reg-op').textContent = v.toFixed(2);
+};
+
+document.getElementById('chk-cells').onchange = e => cellPoints.visible = e.target.checked;
+document.getElementById('chk-gaps').onchange = e => cellMat.uniforms.uShowGaps.value = e.target.checked ? 1 : 0;
+document.getElementById('cell-color-mode').onchange = e => { cellMat.uniforms.uColorMode.value = Number(e.target.value); updateColorbar(); };
+document.getElementById('cell-style').onchange = e => cellMat.uniforms.uStyle.value = Number(e.target.value);
+document.getElementById('cell-size').oninput = e => {
+  const v = parseFloat(e.target.value); cellMat.uniforms.uSizeMul.value = v;
+  document.getElementById('val-cell-sz').textContent = v.toFixed(1) + '×';
+};
+document.getElementById('cell-pct').oninput = e => {
+  const pct = Number(e.target.value); cellGeo.setDrawRange(0, Math.floor(N * pct / 100));
+  document.getElementById('val-cell-pct').textContent = pct + '%';
+};
+
+document.getElementById('chk-vol3d').onchange = e => volBox.visible = e.target.checked;
+document.getElementById('vol-mode').onchange = e => volMat.uniforms.uMode.value = Number(e.target.value);
+document.getElementById('vol-op').oninput = e => { const v = parseFloat(e.target.value); volMat.uniforms.uOp.value = v; document.getElementById('val-vol-op').textContent = v.toFixed(1); };
+document.getElementById('vol-th').oninput = e => { const v = parseFloat(e.target.value); volMat.uniforms.uTh.value = v; document.getElementById('val-vol-th').textContent = v.toFixed(2); };
+
+['chk-slice', 'slice-plane', 'slice-slider', 'slice-overlay', 'chk-clip', 'chk-slab'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updateSlice);
+  document.getElementById(id).addEventListener('change', updateSlice);
+});
+
+let playing = false;
+document.getElementById('btn-play').onclick = () => { playing = !playing; document.getElementById('btn-play').textContent = playing ? '⏸' : '▶'; };
+
+const ws = document.getElementById('workspace');
+document.getElementById('btn-2d').onclick = e => {
+  ws.classList.toggle('no-2d');
+  e.target.classList.toggle('active', !ws.classList.contains('no-2d'));
+};
+document.getElementById('btn-close-2d').onclick = () => {
+  ws.classList.add('no-2d');
+  document.getElementById('btn-2d').classList.remove('active');
+};
+document.getElementById('btn-expand-2d').onclick = () => ws.classList.toggle('wide-2d');
+document.getElementById('btn-prev-sec').onclick = () => selectSection(activeSecIdx - 1, true);
+document.getElementById('btn-next-sec').onclick = () => selectSection(activeSecIdx + 1, true);
+document.getElementById('ins-mode').onchange = () => selectSection(activeSecIdx, false);
+
+document.getElementById('btn-coronal').onclick = () => setCamera('coronal');
+document.getElementById('btn-sagittal').onclick = () => setCamera('sagittal');
+document.getElementById('btn-horiz').onclick = () => setCamera('horiz');
+document.getElementById('btn-reset').onclick = () => setCamera('iso');
+document.getElementById('btn-rot').onclick = e => { controls.autoRotate = !controls.autoRotate; e.target.classList.toggle('active', controls.autoRotate); };
+document.getElementById('btn-shot').onclick = () => {
+  renderer.render(scene, camera);
+  const a = document.createElement('a'); a.download = 'mouse_brain_cell_density_atlas.png';
+  a.href = renderer.domElement.toDataURL('image/png'); a.click();
+};
+
+resizeCanvas();
+selectSection(activeSecIdx, true);
+document.getElementById('loader').style.display = 'none';
+
+let lastStep = 0;
+function animate(t) {
+  requestAnimationFrame(animate);
+  if (playing && t - lastStep > 70) {
+    lastStep = t;
+    const sl = document.getElementById('slice-slider');
+    sl.value = (Number(sl.value) + 1) % (Number(sl.max) + 1);
+    updateSlice();
+  }
+  volMat.uniforms.uCamPos.value.copy(camera.position);
+  controls.update();
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+} catch (err) {
+  console.error(err);
+  document.getElementById('load-spin').style.display = 'none';
+  const msgEl = document.getElementById('load-msg');
+  msgEl.style.color = '#ff8a80';
+  msgEl.style.maxWidth = '680px';
+  msgEl.style.textAlign = 'center';
+  msgEl.style.padding = '0 16px';
+  msgEl.textContent = `Error loading atlas: ${err && err.message ? err.message : String(err)}`;
+}
+</script>
+</body>
+</html>
